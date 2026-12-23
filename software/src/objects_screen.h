@@ -11,6 +11,7 @@ class FavoritesListModel;
 class ObjectListView;
 class ListView;
 class VeQItem;
+class VeQItemEvent;
 
 class ObjectsScreen : public QObject
 {
@@ -36,6 +37,9 @@ private:
 	QString getEditValue() const;
 	void startEdit(const QString &description, const QString &text);
 	void endEdit();
+	void editJson(VeQItem *item);
+	void setValue(VeQItem *item, const QVariant &value);
+	void onSetValueResult(const VeQItemEvent *result);
 	void applyFavoriteRange(int lo, int hi, bool add);
 
 	WINDOW *mTitleWindow = nullptr;

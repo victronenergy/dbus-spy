@@ -20,14 +20,6 @@ QString ObjectListView::getValue(int index)
 	return item->getValue().toString();
 }
 
-void ObjectListView::setValue(int index, const QVariant &v)
-{
-	VeQItem *item = getItem(index);
-	if (item == nullptr)
-		return;
-	item->setValue(v);
-}
-
 bool ObjectListView::showText() const
 {
 	return mShowText;

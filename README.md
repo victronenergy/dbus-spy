@@ -63,7 +63,9 @@ error such as a bad option.
   Settings/DynamicEss/Schedule/23 to Schedule/24), wrapping around at the ends.
 * `]`/`[`: same, but always at the top level regardless of how deep you are (e.g. from anywhere
   inside Settings/DynamicEss straight to Settings/SystemSetup), wrapping around at the ends.
-* `enter`: edit the value of the current property
+* `enter`: edit the value of the current property. A string that holds a JSON object or array
+  opens indented in `$EDITOR` (default `nano`), and is written back compact when it is valid and
+  changed. Save an empty file to clear the value.
 * `t`: switch between property values and text
 * `q`: quit the apllication. ctrl-c will do the same job
 * `f`: add the current item to the list of favorites. The item will light up after it has been added.
@@ -100,10 +102,10 @@ You will also need the
   the GUI is done using ncurses. The reason for this odd combination is that dbus-spy started as
   a QT+QML application running on PC linux. Someday I decided that being able to run the application
   on the embedded device itself would be more useful. So I rewrote the GUI and kept the D-Bus code.
-* If you change a value of a property no checks are performed by the application. If the entered
-  text string parses to a floating point value, it will be sent to the D-Bus as a 'double'
-  value. Otherwise, it will be parsed an integer. If that does not work, the string itself will be
-  sent. The receiving application may expect another type and may refuse to handle the value.
+* Apart from the JSON syntax, the application does not check a changed value. A string stays a
+  string. Other values are sent as a list if the text is in [ ], otherwise as an integer, a
+  double or a string, whichever parses first. The receiving application may expect another type
+  and may refuse the value. The bottom line then shows its error code or message.
 * Changing values on D-Bus services may be dangerous. Only do this if you know what you are doing.
 * The screen will not be redrawn when the size of the terminal changes. So chose it wisely before
   starting the application.
