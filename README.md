@@ -105,7 +105,7 @@ You will also need the
 * Apart from the JSON syntax, the application does not check a changed value. A string stays a
   string. Other values are sent as a list if the text is in [ ], otherwise as an integer, a
   double or a string, whichever parses first. The receiving application may expect another type
-  and may refuse to handle the value.
+  and may refuse the value. The bottom line then shows its error code or message.
 * Changing values on D-Bus services may be dangerous. Only do this if you know what you are doing.
 * The screen will not be redrawn when the size of the terminal changes. So chose it wisely before
   starting the application.

@@ -216,7 +216,8 @@ bool ObjectsScreen::handleInput(wint_t c)
 					}
 				}
 			}
-			mListView->setValue(mListView->getSelection(), qv);
+			if (item != nullptr)
+				setValue(item, qv);
 			endEdit();
 			refresh();
 			return true;
@@ -335,7 +336,7 @@ void ObjectsScreen::editJson(VeQItem *item)
 			return;
 		const QByteArray json = edited.readAll();
 		if (json.trimmed().isEmpty()) {
-			item->setValue(QString{});
+			setValue(item, QString{});
 			return;
 		}
 		QJsonParseError error;
@@ -343,7 +344,7 @@ void ObjectsScreen::editJson(VeQItem *item)
 		if (error.error == QJsonParseError::NoError) {
 			const QString compact = compactJson(QString::fromUtf8(json));
 			if (compact != compactJson(original))
-				item->setValue(compact);
+				setValue(item, compact);
 			return;
 		}
 
@@ -363,6 +364,30 @@ void ObjectsScreen::editJson(VeQItem *item)
 		if (c == 0x1B)
 			return;
 	}
+}
+
+void ObjectsScreen::setValue(VeQItem *item, const QVariant &value)
+{
+	move(getmaxy(stdscr) - 1, 0);
+	clrtoeol();
+	connect(item, &VeQItem::setValueResult, this, &ObjectsScreen::onSetValueResult,
+			Qt::UniqueConnection);
+	item->setValue(value);
+}
+
+void ObjectsScreen::onSetValueResult(const VeQItemEvent *result)
+{
+	// Services refuse a value with a code above 0, which veutil does not count as an error.
+	if (result->hasResponseCode() && result->responseCode() == 0)
+		return;
+	const QString reason = result->hasResponseCode()
+			? QString::number(result->responseCode()) : result->what();
+	attron(A_BOLD | COLOR_PAIR(4));
+	mvprintw(getmaxy(stdscr) - 1, 0, "Write to %s refused: %s",
+			 static_cast<VeQItem *>(sender())->id().toUtf8().data(), reason.toUtf8().data());
+	attroff(A_BOLD | COLOR_PAIR(4));
+	clrtoeol();
+	refresh();
 }
 
 void ObjectsScreen::endEdit()
