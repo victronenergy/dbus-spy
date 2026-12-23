@@ -1,9 +1,14 @@
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QTemporaryFile>
 #include <veutil/qt/ve_qitem.hpp>
 
 #include "favorites_list_model.h"
 #include "objects_screen.h"
 #include "object_list_model.h"
 #include "object_listview.h"
+#include "value_format.h"
 
 ObjectsScreen::ObjectsScreen(const QString &title, AbstractObjectListModel *model,
 							 FavoritesListModel *favorites, QObject *parent):
@@ -56,9 +61,15 @@ bool ObjectsScreen::handleInput(wint_t c)
 			return true;
 		case KEY_ENTER:
 		case '\n':
-			startEdit("Edit value: ", mListView->getValue(mListView->getSelection()));
+		{
+			VeQItem *item = mListView->model()->getItem(mListView->getSelection());
+			if (item != nullptr && isJson(item->getValue()))
+				editJson(item);
+			else
+				startEdit("Edit value: ", mListView->getValue(mListView->getSelection()));
 			refresh();
 			return true;
+		}
 		case 'V':
 			if (mListView->hasRange())
 				mListView->cancelRange();
@@ -164,7 +175,10 @@ bool ObjectsScreen::handleInput(wint_t c)
 			QVariant qv;
 			QString v = getEditValue();
 			bool ok = false;
-			if (v.startsWith("[") && v.endsWith("]")) {
+			VeQItem *item = mListView->model()->getItem(mListView->getSelection());
+			if (item != nullptr && item->getValue().typeId() == QMetaType::QString) {
+				qv = v;
+			} else if (v.startsWith("[") && v.endsWith("]")) {
 				v = v.mid(1, v.size() - 2);
 				QStringList parts = v.split(',', Qt::SkipEmptyParts);
 
@@ -281,6 +295,74 @@ void ObjectsScreen::startEdit(const QString &description, const QString &text)
 
 	mvprintw(y, 0, "%s", description.toUtf8().data());
 	wmove(mEditWindow, 0, 0);
+}
+
+void ObjectsScreen::editJson(VeQItem *item)
+{
+	const QString original = item->getValue().toString();
+	QTemporaryFile file{QDir::tempPath() + "/dbus-spy-XXXXXX.json"};
+	const QByteArray indented = indentJson(original).toUtf8() + '\n';
+	// A file cut short, say on a full disk, would read back as an edit, or clear the value.
+	if (!file.open() || file.write(indented) != indented.size() || !file.flush())
+		return;
+	file.close();
+
+	QString editor = qEnvironmentVariable("EDITOR");
+	if (editor.isEmpty())
+		editor = "nano";
+	// BusyBox vi opens +N as a file; vi and vim both take -c N.
+	const bool isVi = QFileInfo(editor.section(' ', 0, 0)).fileName().startsWith("vi");
+	int line = 0;
+	// The event loop does not run until this returns, so the item stays valid and the
+	// selection stays on it.
+	for (;;) {
+		def_prog_mode();
+		endwin();
+		QString command = editor;
+		if (line > 0)
+			command += (isVi ? " -c " : " +") + QString::number(line);
+		command += " '" + file.fileName() + "'";
+		int status = system(command.toUtf8().data());
+		reset_prog_mode();
+		refresh();
+		if (status != 0)
+			return;
+
+		// Reopen by name: an editor may write a new file in its place, and file still holds the
+		// old one.
+		QFile edited{file.fileName()};
+		if (!edited.open(QIODevice::ReadOnly))
+			return;
+		const QByteArray json = edited.readAll();
+		if (json.trimmed().isEmpty()) {
+			item->setValue(QString{});
+			return;
+		}
+		QJsonParseError error;
+		QJsonDocument::fromJson(json, &error);
+		if (error.error == QJsonParseError::NoError) {
+			const QString compact = compactJson(QString::fromUtf8(json));
+			if (compact != compactJson(original))
+				item->setValue(compact);
+			return;
+		}
+
+		const QString before = QString::fromUtf8(json.left(error.offset));
+		line = before.count('\n') + 1;
+		int y = getmaxy(stdscr) - 1;
+		mvprintw(y, 0, "Invalid JSON (enter: edit, esc: discard), line %d column %d: %s", line,
+				 int(before.size() - before.lastIndexOf('\n')), error.errorString().toUtf8().data());
+		nodelay(stdscr, FALSE);
+		int c;
+		do {
+			c = getch();
+		} while (c != '\n' && c != KEY_ENTER && c != 0x1B);
+		nodelay(stdscr, TRUE);
+		move(y, 0);
+		clrtoeol();
+		if (c == 0x1B)
+			return;
+	}
 }
 
 void ObjectsScreen::endEdit()
